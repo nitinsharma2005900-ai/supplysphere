@@ -1,0 +1,22 @@
+# SupplySphere Domain Ownership (Assessment 10 - Git Domain Governance)
+# Reviewed approvals required for critical domain boundaries
+
+# Default repository owners
+* @supplysphere-platform-team
+
+# Inventory Ledger, Stock Movements & Database Migrations (Strict Dual Review)
+/backend/migrations/ @supplysphere-data-architects @supplysphere-inventory-owners
+/backend/src/modules/inventory/ @supplysphere-inventory-owners
+/backend/src/modules/workflow/ @supplysphere-production-owners @supplysphere-inventory-owners
+
+# Auth, RBAC & Approval Limits
+/backend/src/middleware/ @supplysphere-security-owners
+/backend/src/modules/auth/ @supplysphere-security-owners
+
+# Python MRP & Analytics Services
+/python-services/ @supplysphere-planning-analytics-owners
+
+# Infrastructure, Docker & CI/CD
+/infra/ @supplysphere-devops-owners
+/.github/ @supplysphere-devops-owners
+/docker-compose*.yml @supplysphere-devops-owners

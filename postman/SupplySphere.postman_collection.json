@@ -1,0 +1,94 @@
+{
+  "info": {
+    "name": "SupplySphere Manufacturing API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Assessment 13: Complete Postman collection for SupplySphere REST APIs"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:4000/api/v1" },
+    { "key": "pythonUrl", "value": "http://localhost:8000/api/v1" },
+    { "key": "token", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Auth - Login",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\":\"procurement@supplysphere.io\",\"password\":\"Supply@2026\"}"
+        }
+      }
+    },
+    {
+      "name": "Procurement - List Purchase Orders",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+        "url": "{{baseUrl}}/procurement/purchase-orders"
+      }
+    },
+    {
+      "name": "Inventory - Post Idempotent Goods Receipt",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{token}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/inventory/receipts",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"poId\":\"<PO_UUID>\",\"warehouseId\":\"<WH_UUID>\",\"idempotencyKey\":\"GR-POSTMAN-001\",\"lines\":[{\"poLineId\":\"<LINE_UUID>\",\"binId\":\"<BIN_UUID>\",\"quantityReceived\":50}]}"
+        }
+      }
+    },
+    {
+      "name": "Production - Reserve Materials",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+        "url": "{{baseUrl}}/production/work-orders/<WO_UUID>/reserve"
+      }
+    },
+    {
+      "name": "Quality - Record Inspection",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{token}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/quality/inspections/<QA_UUID>/record",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"result\":\"passed\",\"sampleSize\":10,\"defectsFound\":0}"
+        }
+      }
+    },
+    {
+      "name": "Dispatch - Ship Released Batch",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{token}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/dispatch",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"warehouseId\":\"<WH_UUID>\",\"customerName\":\"Vertex Robotics\",\"destinationAddress\":\"Detroit, MI\",\"lines\":[{\"batchId\":\"<BATCH_UUID>\",\"quantity\":5}]}"
+        }
+      }
+    },
+    {
+      "name": "Python MRP - Run Plan",
+      "request": {
+        "method": "GET",
+        "url": "{{pythonUrl}}/mrp/sample"
+      }
+    }
+  ]
+}

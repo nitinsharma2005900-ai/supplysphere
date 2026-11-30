@@ -1,0 +1,36 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Next.js / Build
+frontend/.next/
+frontend/out/
+backend/dist/
+build/
+coverage/
+test-results/
+playwright-report/
+
+# Environment & Local Data
+.env
+.env.local
+.env.*.local
+*.local
+.data/
+*.db
+*.sqlite
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# OS
+.DS_Store
+Thumbs.db
