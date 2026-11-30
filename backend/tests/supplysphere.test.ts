@@ -44,6 +44,31 @@ describe('SupplySphere API & Domain Integrity (Assessments 02, 03, 04, 07, 08, 1
     expect(replay.status).toBe(401);
   });
 
+  it('scopes supplier invoice lists and PDF downloads to authorized accounts', async () => {
+    const supplier = await loginAs('supplier@supplysphere.io');
+    const finance = await loginAs('finance@supplysphere.io');
+    const warehouse = await loginAs('warehouse@supplysphere.io');
+    const own = await request(app).get('/api/v1/finance/invoices')
+      .set('Authorization', `Bearer ${supplier.accessToken}`);
+    const all = await request(app).get('/api/v1/finance/invoices')
+      .set('Authorization', `Bearer ${finance.accessToken}`);
+    expect(own.status).toBe(200);
+    expect(all.status).toBe(200);
+    const ownedIds = new Set(own.body.data.map((row: { id: string }) => row.id));
+    const other = all.body.data.find((row: { id: string }) => !ownedIds.has(row.id));
+    expect(other).toBeTruthy();
+    const denied = await request(app).get(`/api/v1/finance/invoices/${other.id}/receipt-pdf`)
+      .set('Authorization', `Bearer ${supplier.accessToken}`);
+    expect(denied.status).toBe(404);
+    const blocked = await request(app).get('/api/v1/finance/invoices')
+      .set('Authorization', `Bearer ${warehouse.accessToken}`);
+    expect(blocked.status).toBe(403);
+    const allowed = await request(app).get(`/api/v1/finance/invoices/${other.id}/receipt-pdf`)
+      .set('Authorization', `Bearer ${finance.accessToken}`);
+    expect(allowed.status).toBe(200);
+    expect(allowed.headers['content-type']).toContain('application/pdf');
+  });
+
   it('enforces approval limits on high-value POs (Assessment 04)', async () => {
     const proc = await loginAs('procurement@supplysphere.io');
     const exec = await loginAs('executive@supplysphere.io');
