@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import PDFDocument from 'pdfkit';
 import { query, withTransaction } from '../../db/index.js';
 import { authenticate, authorizeRoles } from '../../middleware/auth.js';
 import { ConflictError, ForbiddenError, NotFoundError, sendSuccess } from '../../utils/errors.js';
@@ -179,6 +180,51 @@ router.get('/summary', authorizeRoles('finance_officer', 'executive', 'procureme
       recentPayments: payments.rows,
       spendBySupplier: spendBySupplier.rows,
     });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/invoices/:id/receipt-pdf', async (req, res, next) => {
+  try {
+    const invRes = await query<{
+      invoice_number: string;
+      po_number: string;
+      supplier_name: string;
+      amount: string;
+      currency: string;
+      status: string;
+      due_date: string;
+      paid_at: string | null;
+      transaction_ref: string | null;
+    }>(
+      `SELECT inv.invoice_number, po.po_number, s.name AS supplier_name, inv.amount::text,
+              inv.currency, inv.status, inv.due_date::text, inv.paid_at::text, inv.transaction_ref
+       FROM invoices inv
+       JOIN purchase_orders po ON po.id = inv.po_id
+       JOIN suppliers s ON s.id = inv.supplier_id
+       WHERE inv.id = $1`,
+      [req.params.id]
+    );
+    const inv = invRes.rows[0];
+    if (!inv) throw new NotFoundError('Invoice not found');
+
+    const doc = new PDFDocument({ margin: 50 });
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${inv.invoice_number}-receipt.pdf"`);
+    doc.pipe(res);
+
+    doc.fontSize(20).fillColor('#0F766E').text('SupplySphere Finance — Payment Receipt');
+    doc.moveDown(0.5);
+    doc.fontSize(11).fillColor('#111827').text(`Invoice #: ${inv.invoice_number}`);
+    doc.text(`Purchase Order #: ${inv.po_number}`);
+    doc.text(`Supplier: ${inv.supplier_name}`);
+    doc.text(`Amount: ${inv.currency} $${Number(inv.amount).toLocaleString()}`);
+    doc.text(`Status: ${inv.status.toUpperCase()}`);
+    doc.text(`Due Date: ${String(inv.due_date).slice(0, 10)}`);
+    if (inv.transaction_ref) doc.text(`Transaction Ref: ${inv.transaction_ref}`);
+    if (inv.paid_at) doc.text(`Settled At: ${new Date(inv.paid_at).toISOString()}`);
+    doc.end();
   } catch (err) {
     next(err);
   }

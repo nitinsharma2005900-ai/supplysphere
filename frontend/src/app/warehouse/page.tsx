@@ -3,15 +3,23 @@
 import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { QRCodeSVG } from 'qrcode.react';
-import { Boxes, Download, PackagePlus, QrCode, RefreshCw, Upload } from 'lucide-react';
+import { Boxes, Download, Lock, PackagePlus, QrCode, RefreshCw, Search, Upload } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
-import { FadeInCard, StatusBadge } from '@/components/MotionPrimitives';
+import { AnimatedCounter, FadeInCard, StatusBadge } from '@/components/MotionPrimitives';
 import { apiFetch, ApiError, downloadWithAuth } from '@/lib/api';
+import { useAuth } from '@/lib/auth-context';
 
 export default function WarehousePage() {
+  const { user } = useAuth();
   const qc = useQueryClient();
   const [tab, setTab] = useState<'balances' | 'receipts' | 'ledger' | 'scanner'>('balances');
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; msg: string } | null>(null);
+  const [balSearch, setBalSearch] = useState('');
+  const [whFilter, setWhFilter] = useState('all');
+  const [ledgerFilter, setLedgerFilter] = useState('');
+
+  const canPostReceipt = ['warehouse_operator', 'procurement_officer', 'executive'].includes(user?.role || '');
+  const canAdjustStock = ['warehouse_operator', 'executive'].includes(user?.role || '');
 
   // Goods Receipt form
   const [selectedPoId, setSelectedPoId] = useState('');
@@ -67,7 +75,10 @@ export default function WarehousePage() {
       performed_by_name: string;
       created_at: string;
     }>
-  >({ queryKey: ['ledger'], queryFn: () => apiFetch('/inventory/ledger?limit=30') });
+  >({
+    queryKey: ['ledger', ledgerFilter],
+    queryFn: () => apiFetch(`/inventory/ledger?limit=40${ledgerFilter ? `&movementType=${ledgerFilter}` : ''}`),
+  });
 
   const { data: pos = [] } = useQuery<
     Array<{
@@ -84,6 +95,19 @@ export default function WarehousePage() {
   >({ queryKey: ['receipts'], queryFn: () => apiFetch('/inventory/receipts') });
 
   const receivablePos = pos.filter((p) => ['approved', 'sent', 'accepted', 'partially_received'].includes(p.status));
+
+  const totalOnHand = balances.reduce((s, b) => s + Number(b.quantity_on_hand), 0);
+  const totalReserved = balances.reduce((s, b) => s + Number(b.quantity_reserved), 0);
+  const totalAvailable = balances.reduce((s, b) => s + Number(b.quantity_available), 0);
+
+  const filteredBalances = balances.filter((b) => {
+    const matchWh = whFilter === 'all' || b.warehouse_code === whFilter;
+    const matchSearch =
+      !balSearch.trim() ||
+      b.sku.toLowerCase().includes(balSearch.toLowerCase()) ||
+      b.item_name.toLowerCase().includes(balSearch.toLowerCase());
+    return matchWh && matchSearch;
+  });
 
   const postGoodsReceipt = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -196,6 +220,34 @@ export default function WarehousePage() {
         </div>
       )}
 
+      {/* Summary KPI Row */}
+      <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-5">
+        <FadeInCard className="p-4">
+          <div className="text-xs opacity-70">Tracked Bin Positions</div>
+          <div className="text-2xl font-bold mt-1">
+            <AnimatedCounter value={balances.length} />
+          </div>
+        </FadeInCard>
+        <FadeInCard className="p-4" delay={0.05}>
+          <div className="text-xs opacity-70">Total On-Hand</div>
+          <div className="text-2xl font-bold mt-1 text-emerald-500">
+            <AnimatedCounter value={totalOnHand} />
+          </div>
+        </FadeInCard>
+        <FadeInCard className="p-4" delay={0.1}>
+          <div className="text-xs opacity-70">Reserved for WOs</div>
+          <div className="text-2xl font-bold mt-1 text-amber-500">
+            <AnimatedCounter value={totalReserved} />
+          </div>
+        </FadeInCard>
+        <FadeInCard className="p-4" delay={0.15}>
+          <div className="text-xs opacity-70">Available Stock</div>
+          <div className="text-2xl font-bold mt-1 text-teal-500">
+            <AnimatedCounter value={totalAvailable} />
+          </div>
+        </FadeInCard>
+      </div>
+
       {/* Warehouse Utilization Cards */}
       <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         {(whData?.warehouses || []).map((w) => {
@@ -242,10 +294,35 @@ export default function WarehousePage() {
 
       {tab === 'balances' && (
         <div className="grid lg:grid-cols-12 gap-6">
-          <FadeInCard className="lg:col-span-8 p-5 overflow-x-auto">
-            <h2 className="text-sm font-semibold mb-4 flex items-center gap-2">
-              <Boxes className="w-4 h-4 text-emerald-500" /> Bin-Level Inventory Balances
-            </h2>
+          <FadeInCard className={`${canAdjustStock ? 'lg:col-span-8' : 'lg:col-span-12'} p-5 overflow-x-auto`}>
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+              <h2 className="text-sm font-semibold flex items-center gap-2">
+                <Boxes className="w-4 h-4 text-emerald-500" /> Bin-Level Inventory Balances
+              </h2>
+              <div className="flex gap-2 text-xs">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 opacity-50" />
+                  <input
+                    value={balSearch}
+                    onChange={(e) => setBalSearch(e.target.value)}
+                    placeholder="Filter SKU/item..."
+                    className="pl-8 pr-2.5 py-1.5 rounded-lg bg-ivory-50 dark:bg-charcoal-950 border border-ivory-300 dark:border-charcoal-700"
+                  />
+                </div>
+                <select
+                  value={whFilter}
+                  onChange={(e) => setWhFilter(e.target.value)}
+                  className="px-2.5 py-1.5 rounded-lg bg-ivory-50 dark:bg-charcoal-950 border border-ivory-300 dark:border-charcoal-700"
+                >
+                  <option value="all">All Warehouses</option>
+                  {(whData?.warehouses || []).map((w) => (
+                    <option key={w.id} value={w.code}>
+                      {w.code}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
             <table className="w-full text-xs text-left">
               <thead className="border-b border-ivory-300 dark:border-charcoal-800 opacity-70">
                 <tr>
@@ -258,7 +335,7 @@ export default function WarehousePage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-ivory-200 dark:divide-charcoal-800">
-                {balances.map((b) => (
+                {filteredBalances.map((b) => (
                   <tr key={b.id}>
                     <td className="py-3 pr-3 font-mono text-emerald-500 font-semibold">{b.sku}</td>
                     <td className="py-3 pr-3">{b.item_name}</td>
@@ -278,91 +355,100 @@ export default function WarehousePage() {
             </table>
           </FadeInCard>
 
-          <FadeInCard className="lg:col-span-4 p-5">
-            <h2 className="text-sm font-semibold mb-3 flex items-center gap-2">
-              <RefreshCw className="w-4 h-4 text-amber-500" /> Auditable Stock Adjustment
-            </h2>
-            <form onSubmit={postAdjustment} className="space-y-3 text-xs">
-              <select
-                value={adjItemId || balances[0]?.item_id || ''}
-                onChange={(e) => setAdjItemId(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl bg-ivory-50 dark:bg-charcoal-950 border border-ivory-300 dark:border-charcoal-700"
-              >
-                {balances.map((b) => (
-                  <option key={b.id} value={b.item_id}>
-                    {b.sku} ({b.warehouse_code}/{b.bin_code})
-                  </option>
-                ))}
-              </select>
-              <input
-                type="number"
-                value={adjDelta}
-                onChange={(e) => setAdjDelta(Number(e.target.value))}
-                placeholder="Delta (+/-)"
-                className="w-full px-3 py-2 rounded-xl bg-ivory-50 dark:bg-charcoal-950 border border-ivory-300 dark:border-charcoal-700"
-              />
-              <input
-                type="text"
-                required
-                minLength={5}
-                value={adjReason}
-                onChange={(e) => setAdjReason(e.target.value)}
-                placeholder="Audit reason (required)"
-                className="w-full px-3 py-2 rounded-xl bg-ivory-50 dark:bg-charcoal-950 border border-ivory-300 dark:border-charcoal-700"
-              />
-              <button type="submit" className="w-full py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-semibold">
-                Post Adjustment
-              </button>
-            </form>
-          </FadeInCard>
+          {canAdjustStock && (
+            <FadeInCard className="lg:col-span-4 p-5">
+              <h2 className="text-sm font-semibold mb-3 flex items-center gap-2">
+                <RefreshCw className="w-4 h-4 text-amber-500" /> Auditable Stock Adjustment
+              </h2>
+              <form onSubmit={postAdjustment} className="space-y-3 text-xs">
+                <select
+                  value={adjItemId || balances[0]?.item_id || ''}
+                  onChange={(e) => setAdjItemId(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl bg-ivory-50 dark:bg-charcoal-950 border border-ivory-300 dark:border-charcoal-700"
+                >
+                  {balances.map((b) => (
+                    <option key={b.id} value={b.item_id}>
+                      {b.sku} ({b.warehouse_code}/{b.bin_code})
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="number"
+                  value={adjDelta}
+                  onChange={(e) => setAdjDelta(Number(e.target.value))}
+                  placeholder="Delta (+/-)"
+                  className="w-full px-3 py-2 rounded-xl bg-ivory-50 dark:bg-charcoal-950 border border-ivory-300 dark:border-charcoal-700"
+                />
+                <input
+                  type="text"
+                  required
+                  minLength={5}
+                  value={adjReason}
+                  onChange={(e) => setAdjReason(e.target.value)}
+                  placeholder="Audit reason (required)"
+                  className="w-full px-3 py-2 rounded-xl bg-ivory-50 dark:bg-charcoal-950 border border-ivory-300 dark:border-charcoal-700"
+                />
+                <button type="submit" className="w-full py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-semibold">
+                  Post Adjustment
+                </button>
+              </form>
+            </FadeInCard>
+          )}
         </div>
       )}
 
       {tab === 'receipts' && (
         <div className="grid lg:grid-cols-12 gap-6">
-          <FadeInCard className="lg:col-span-5 p-5">
-            <h2 className="text-sm font-semibold mb-3 flex items-center gap-2">
-              <PackagePlus className="w-4 h-4 text-emerald-500" /> Post Idempotent Goods Receipt
-            </h2>
-            <form onSubmit={postGoodsReceipt} className="space-y-3 text-xs">
-              <div>
-                <label className="block mb-1 opacity-75">Open Purchase Order</label>
-                <select
-                  value={selectedPoId || receivablePos[0]?.id || ''}
-                  onChange={(e) => setSelectedPoId(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-ivory-50 dark:bg-charcoal-950 border border-ivory-300 dark:border-charcoal-700"
-                >
-                  {receivablePos.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.po_number} ({p.status}) — {p.lines?.[0]?.sku}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block mb-1 opacity-75">Quantity Received</label>
-                <input
-                  type="number"
-                  min={1}
-                  value={receiptQty}
-                  onChange={(e) => setReceiptQty(Number(e.target.value))}
-                  className="w-full px-3 py-2 rounded-xl bg-ivory-50 dark:bg-charcoal-950 border border-ivory-300 dark:border-charcoal-700"
-                />
-              </div>
-              <div>
-                <label className="block mb-1 opacity-75">Idempotency Key</label>
-                <input
-                  type="text"
-                  value={idempKey}
-                  onChange={(e) => setIdempKey(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl font-mono bg-ivory-50 dark:bg-charcoal-950 border border-ivory-300 dark:border-charcoal-700"
-                />
-              </div>
-              <button type="submit" className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold">
-                Post Goods Receipt
-              </button>
-            </form>
-          </FadeInCard>
+          {canPostReceipt ? (
+            <FadeInCard className="lg:col-span-5 p-5">
+              <h2 className="text-sm font-semibold mb-3 flex items-center gap-2">
+                <PackagePlus className="w-4 h-4 text-emerald-500" /> Post Idempotent Goods Receipt
+              </h2>
+              <form onSubmit={postGoodsReceipt} className="space-y-3 text-xs">
+                <div>
+                  <label className="block mb-1 opacity-75">Open Purchase Order</label>
+                  <select
+                    value={selectedPoId || receivablePos[0]?.id || ''}
+                    onChange={(e) => setSelectedPoId(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-ivory-50 dark:bg-charcoal-950 border border-ivory-300 dark:border-charcoal-700"
+                  >
+                    {receivablePos.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.po_number} ({p.status}) — {p.lines?.[0]?.sku}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block mb-1 opacity-75">Quantity Received</label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={receiptQty}
+                    onChange={(e) => setReceiptQty(Number(e.target.value))}
+                    className="w-full px-3 py-2 rounded-xl bg-ivory-50 dark:bg-charcoal-950 border border-ivory-300 dark:border-charcoal-700"
+                  />
+                </div>
+                <div>
+                  <label className="block mb-1 opacity-75">Idempotency Key</label>
+                  <input
+                    type="text"
+                    value={idempKey}
+                    onChange={(e) => setIdempKey(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl font-mono bg-ivory-50 dark:bg-charcoal-950 border border-ivory-300 dark:border-charcoal-700"
+                  />
+                </div>
+                <button type="submit" className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold">
+                  Post Goods Receipt
+                </button>
+              </form>
+            </FadeInCard>
+          ) : (
+            <FadeInCard className="lg:col-span-5 p-5 flex items-center gap-3 text-xs text-amber-400">
+              <Lock className="w-4 h-4 shrink-0" />
+              <span>Goods receipt posting is restricted to Warehouse Operators & Procurement Officers.</span>
+            </FadeInCard>
+          )}
 
           <FadeInCard className="lg:col-span-7 p-5">
             <h2 className="text-sm font-semibold mb-4">Recent Goods Receipts</h2>
@@ -392,7 +478,21 @@ export default function WarehousePage() {
 
       {tab === 'ledger' && (
         <FadeInCard className="p-5 overflow-x-auto">
-          <h2 className="text-sm font-semibold mb-4">Immutable Stock Ledger</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <h2 className="text-sm font-semibold">Immutable Stock Ledger</h2>
+            <select
+              value={ledgerFilter}
+              onChange={(e) => setLedgerFilter(e.target.value)}
+              className="px-3 py-1.5 rounded-lg text-xs bg-ivory-50 dark:bg-charcoal-950 border border-ivory-300 dark:border-charcoal-700"
+            >
+              <option value="">All Movement Types</option>
+              {['RECEIPT', 'RESERVE', 'CONSUME', 'PRODUCTION_OUTPUT', 'ADJUSTMENT', 'DISPATCH'].map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </select>
+          </div>
           <table className="w-full text-xs text-left">
             <thead className="border-b border-ivory-300 dark:border-charcoal-800 opacity-70">
               <tr>
@@ -458,23 +558,25 @@ export default function WarehousePage() {
             </div>
           </FadeInCard>
 
-          <FadeInCard className="lg:col-span-6 p-5 space-y-3">
-            <h2 className="text-sm font-semibold flex items-center gap-2">
-              <Upload className="w-4 h-4 text-teal-500" /> Validated CSV Item Import
-            </h2>
-            <textarea
-              rows={5}
-              value={csvText}
-              onChange={(e) => setCsvText(e.target.value)}
-              className="w-full p-3 rounded-xl font-mono text-xs bg-ivory-50 dark:bg-charcoal-950 border border-ivory-300 dark:border-charcoal-700"
-            />
-            <button
-              onClick={handleCsvImport}
-              className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold"
-            >
-              Validate & Import CSV
-            </button>
-          </FadeInCard>
+          {canPostReceipt && (
+            <FadeInCard className="lg:col-span-6 p-5 space-y-3">
+              <h2 className="text-sm font-semibold flex items-center gap-2">
+                <Upload className="w-4 h-4 text-teal-500" /> Validated CSV Item Import
+              </h2>
+              <textarea
+                rows={5}
+                value={csvText}
+                onChange={(e) => setCsvText(e.target.value)}
+                className="w-full p-3 rounded-xl font-mono text-xs bg-ivory-50 dark:bg-charcoal-950 border border-ivory-300 dark:border-charcoal-700"
+              />
+              <button
+                onClick={handleCsvImport}
+                className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold"
+              >
+                Validate & Import CSV
+              </button>
+            </FadeInCard>
+          )}
         </div>
       )}
     </AppShell>

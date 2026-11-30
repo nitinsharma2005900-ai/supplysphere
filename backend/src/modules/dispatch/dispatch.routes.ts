@@ -161,6 +161,23 @@ router.post(
   }
 );
 
+router.patch(
+  '/:id/deliver',
+  authorizeRoles('warehouse_operator', 'procurement_officer', 'executive'),
+  async (req, res, next) => {
+    try {
+      const updated = await query(
+        `UPDATE dispatches SET status = 'delivered' WHERE id = $1 RETURNING *`,
+        [req.params.id]
+      );
+      if (!updated.rows[0]) throw new NotFoundError('Dispatch not found');
+      return sendSuccess(res, updated.rows[0]);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
 router.get('/:id/pdf', async (req, res, next) => {
   try {
     const dispRes = await query<{

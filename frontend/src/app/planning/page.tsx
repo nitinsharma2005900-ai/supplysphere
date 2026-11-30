@@ -7,9 +7,12 @@ import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'rec
 import { AppShell } from '@/components/AppShell';
 import { FadeInCard, StatusBadge } from '@/components/MotionPrimitives';
 import { apiFetch, ApiError, pythonFetch } from '@/lib/api';
+import { useAuth } from '@/lib/auth-context';
 
 export default function PlanningPage() {
+  const { user } = useAuth();
   const qc = useQueryClient();
+  const canScheduleOrRelease = user?.role === 'production_planner' || user?.role === 'executive';
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; msg: string } | null>(null);
   const [selectedBatchId, setSelectedBatchId] = useState<string | null>(null);
   const [mrpTargetQty, setMrpTargetQty] = useState(80);
@@ -158,21 +161,23 @@ export default function PlanningPage() {
           <h2 className="text-sm font-semibold flex items-center gap-2">
             <Factory className="w-4 h-4 text-emerald-500" /> Production Work Orders
           </h2>
-          <div className="flex items-center gap-2 text-xs">
-            <input
-              type="number"
-              min={1}
-              value={newWoQty}
-              onChange={(e) => setNewWoQty(Number(e.target.value))}
-              className="w-20 px-2.5 py-1.5 rounded-lg bg-ivory-50 dark:bg-charcoal-950 border border-charcoal-700"
-            />
-            <button
-              onClick={createWorkOrder}
-              className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold inline-flex items-center gap-1"
-            >
-              <Plus className="w-3.5 h-3.5" /> Schedule WO
-            </button>
-          </div>
+          {canScheduleOrRelease && (
+            <div className="flex items-center gap-2 text-xs">
+              <input
+                type="number"
+                min={1}
+                value={newWoQty}
+                onChange={(e) => setNewWoQty(Number(e.target.value))}
+                className="w-20 px-2.5 py-1.5 rounded-lg bg-ivory-50 dark:bg-charcoal-950 border border-charcoal-700"
+              />
+              <button
+                onClick={createWorkOrder}
+                className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold inline-flex items-center gap-1"
+              >
+                <Plus className="w-3.5 h-3.5" /> Schedule WO
+              </button>
+            </div>
+          )}
         </div>
 
         <table className="w-full text-xs text-left">
@@ -207,7 +212,7 @@ export default function PlanningPage() {
                       Reserve Materials
                     </button>
                   )}
-                  {wo.status === 'materials_reserved' && (
+                  {canScheduleOrRelease && wo.status === 'materials_reserved' && (
                     <button
                       onClick={() => woAction(wo.id, 'release')}
                       className="px-2.5 py-1 rounded-lg bg-amber-600 text-white hover:bg-amber-500"

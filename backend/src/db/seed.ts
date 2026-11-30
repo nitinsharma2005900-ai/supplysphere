@@ -8,6 +8,18 @@ export async function seedDatabase(): Promise<{ seeded: boolean }> {
 
   const existingUsers = await query<{ count: string }>('SELECT COUNT(*)::text AS count FROM users');
   if (Number(existingUsers.rows[0]?.count || 0) > 0) {
+    // Ensure procurement_officer has read+write (but not adjust) warehouse permissions on existing DBs
+    const procUser = await query<{ id: string }>(`SELECT id FROM users WHERE role = 'procurement_officer' LIMIT 1`);
+    const whs = await query<{ id: string }>(`SELECT id FROM warehouses WHERE code IN ('WH-RAW', 'WH-FG', 'WH-QUAR')`);
+    if (procUser.rows[0]) {
+      for (const w of whs.rows) {
+        await query(
+          `INSERT INTO user_warehouse_permissions (user_id, warehouse_id, can_read, can_write, can_adjust)
+           VALUES ($1, $2, true, true, false) ON CONFLICT (user_id, warehouse_id) DO NOTHING`,
+          [procUser.rows[0].id, w.id]
+        );
+      }
+    }
     return { seeded: false };
   }
 
@@ -185,6 +197,11 @@ export async function seedDatabase(): Promise<{ seeded: boolean }> {
       `INSERT INTO user_warehouse_permissions (user_id, warehouse_id, can_read, can_write, can_adjust)
        VALUES ($1, $2, true, true, false)`,
       [userPlan, whId]
+    );
+    await query(
+      `INSERT INTO user_warehouse_permissions (user_id, warehouse_id, can_read, can_write, can_adjust)
+       VALUES ($1, $2, true, true, false)`,
+      [userProc, whId]
     );
   }
 

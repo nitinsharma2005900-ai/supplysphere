@@ -62,10 +62,11 @@ test.describe('SupplySphere Full-Stack E2E Verification', () => {
     await page.getByRole('link', { name: 'Procurement' }).click();
     await page.waitForURL('**/procurement');
     await expect(page.getByText('PO-2026-1001')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('form select').nth(2).locator('option').first()).toBeAttached({ timeout: 5000 });
     await page.getByRole('button', { name: 'Create Purchase Order' }).click();
     await expect(page.getByText('Purchase order created successfully')).toBeVisible({ timeout: 10000 });
     await page.getByRole('button', { name: 'suppliers' }).click();
-    await expect(page.getByText('Apex Alloys Corp')).toBeVisible();
+    await expect(page.getByRole('cell', { name: 'Apex Alloys Corp' })).toBeVisible();
 
     await page.getByRole('link', { name: 'Warehouse & Ledger' }).click();
     await page.waitForURL('**/warehouse');
@@ -84,5 +85,30 @@ test.describe('SupplySphere Full-Stack E2E Verification', () => {
     await expect(page.getByText(/Simulated incident INC-/)).toBeVisible({ timeout: 10000 });
 
     expect(serverErrors).toEqual([]);
+  });
+
+  test('Procurement Officer sees read-only Finance and Warehouse without 403 errors', async ({ page }) => {
+    const forbiddenErrors: number[] = [];
+    page.on('response', (res) => {
+      if (res.status() === 403 || res.status() >= 500) forbiddenErrors.push(res.status());
+    });
+
+    await page.goto('/login');
+    await page.locator('input[type="email"]').fill('procurement@supplysphere.io');
+    await page.locator('input[type="password"]').fill('Supply@2026');
+    await page.getByRole('button', { name: /Sign In & Open Workspace/i }).click();
+    await page.waitForURL('**/procurement', { timeout: 15000 });
+
+    await page.getByRole('link', { name: 'Finance & Invoices' }).click();
+    await page.waitForURL('**/finance');
+    await expect(page.getByText(/Read-only financial view/i)).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole('button', { name: /Pay \(ACH\)/i })).toHaveCount(0);
+
+    await page.getByRole('link', { name: 'Warehouse & Ledger' }).click();
+    await page.waitForURL('**/warehouse');
+    await expect(page.getByRole('heading', { name: 'Bin-Level Inventory Balances' })).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText('Auditable Stock Adjustment')).toHaveCount(0);
+
+    expect(forbiddenErrors).toEqual([]);
   });
 });

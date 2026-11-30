@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Calculator, FileDown, Send, Truck } from 'lucide-react';
+import { Calculator, CheckCircle2, FileDown, Send, Truck } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { FadeInCard, StatusBadge } from '@/components/MotionPrimitives';
 import { apiFetch, ApiError, downloadWithAuth } from '@/lib/api';
@@ -118,7 +118,19 @@ export default function DispatchPage() {
                     <td className="py-3 pr-3">
                       <StatusBadge status={d.status} />
                     </td>
-                    <td className="py-3 text-right">
+                    <td className="py-3 text-right space-x-1.5 whitespace-nowrap">
+                      {d.status === 'shipped' && (
+                        <button
+                          onClick={async () => {
+                            await apiFetch(`/dispatch/${d.id}/deliver`, { method: 'PATCH' });
+                            setFeedback({ type: 'ok', msg: `Marked ${d.dispatch_number} as delivered.` });
+                            qc.invalidateQueries({ queryKey: ['dispatches'] });
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white hover:bg-emerald-500 inline-flex items-center gap-1"
+                        >
+                          <CheckCircle2 className="w-3 h-3" /> Deliver
+                        </button>
+                      )}
                       <button
                         onClick={() => downloadWithAuth(`/dispatch/${d.id}/pdf`, `${d.dispatch_number}.pdf`)}
                         className="px-2.5 py-1 rounded-lg border border-charcoal-700 hover:bg-charcoal-800 inline-flex items-center gap-1"
