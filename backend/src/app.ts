@@ -19,10 +19,22 @@ import dashboardRoutes from './modules/dashboard/dashboard.routes.js';
 export function createApp() {
   const app = express();
 
-  app.use(helmet({ contentSecurityPolicy: false }));
+  const helmetFn =
+    (helmet as unknown as { default?: (opts?: Record<string, unknown>) => express.RequestHandler }).default ??
+    (helmet as unknown as (opts?: Record<string, unknown>) => express.RequestHandler);
+  app.use(
+    helmetFn({
+      contentSecurityPolicy: false,
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+    })
+  );
+  const corsOrigin =
+    !process.env.CORS_ORIGIN || process.env.CORS_ORIGIN.trim() === '*'
+      ? true
+      : process.env.CORS_ORIGIN.split(',').map((s) => s.trim());
   app.use(
     cors({
-      origin: process.env.CORS_ORIGIN ? process.env.CORS_ORIGIN.split(',') : '*',
+      origin: corsOrigin,
       credentials: true,
     })
   );

@@ -61,6 +61,7 @@ test.describe('SupplySphere Full-Stack E2E Verification', () => {
 
     await page.getByRole('link', { name: 'Procurement' }).click();
     await page.waitForURL('**/procurement');
+    await expect(page.getByText('PO-2026-1001')).toBeVisible({ timeout: 10000 });
     await page.getByRole('button', { name: 'Create Purchase Order' }).click();
     await expect(page.getByText('Purchase order created successfully')).toBeVisible({ timeout: 10000 });
     await page.getByRole('button', { name: 'suppliers' }).click();

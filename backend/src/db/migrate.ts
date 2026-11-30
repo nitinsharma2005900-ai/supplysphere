@@ -1,10 +1,12 @@
 import fs from 'fs';
 import path from 'path';
+import { fileURLToPath } from 'url';
 import { execSql, initDb, query } from './index.js';
 
 export async function runMigrations(): Promise<string[]> {
   await initDb();
-  const migrationsDir = path.resolve(process.cwd(), 'migrations');
+  const __dirname = path.dirname(fileURLToPath(import.meta.url));
+  const migrationsDir = path.resolve(__dirname, '../../migrations');
   const files = fs
     .readdirSync(migrationsDir)
     .filter((f) => f.endsWith('.sql'))
