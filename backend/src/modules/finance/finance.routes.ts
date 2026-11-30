@@ -9,11 +9,12 @@ import { recordAudit } from '../audit/audit.service.js';
 const router = Router();
 router.use(authenticate);
 
-router.get('/invoices', async (req, res, next) => {
+router.get('/invoices', authorizeRoles('supplier', 'finance_officer', 'procurement_officer', 'executive'), async (req, res, next) => {
   try {
     const params: unknown[] = [];
     let whereSql = '';
-    if (req.user!.role === 'supplier' && req.user!.supplierId) {
+    if (req.user!.role === 'supplier') {
+      if (!req.user!.supplierId) throw new ForbiddenError('Supplier account is not linked to a supplier');
       params.push(req.user!.supplierId);
       whereSql = `WHERE inv.supplier_id = $1`;
     }
@@ -185,11 +186,12 @@ router.get('/summary', authorizeRoles('finance_officer', 'executive', 'procureme
   }
 });
 
-router.get('/invoices/:id/receipt-pdf', async (req, res, next) => {
+router.get('/invoices/:id/receipt-pdf', authorizeRoles('supplier', 'finance_officer', 'procurement_officer', 'executive'), async (req, res, next) => {
   try {
     const invRes = await query<{
       invoice_number: string;
       po_number: string;
+      supplier_id: string;
       supplier_name: string;
       amount: string;
       currency: string;
@@ -198,7 +200,7 @@ router.get('/invoices/:id/receipt-pdf', async (req, res, next) => {
       paid_at: string | null;
       transaction_ref: string | null;
     }>(
-      `SELECT inv.invoice_number, po.po_number, s.name AS supplier_name, inv.amount::text,
+      `SELECT inv.invoice_number, po.po_number, inv.supplier_id, s.name AS supplier_name, inv.amount::text,
               inv.currency, inv.status, inv.due_date::text, inv.paid_at::text, inv.transaction_ref
        FROM invoices inv
        JOIN purchase_orders po ON po.id = inv.po_id
@@ -208,13 +210,16 @@ router.get('/invoices/:id/receipt-pdf', async (req, res, next) => {
     );
     const inv = invRes.rows[0];
     if (!inv) throw new NotFoundError('Invoice not found');
+    if (req.user!.role === 'supplier' && (!req.user!.supplierId || req.user!.supplierId !== inv.supplier_id)) {
+      throw new NotFoundError('Invoice not found');
+    }
 
     const doc = new PDFDocument({ margin: 50 });
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="${inv.invoice_number}-receipt.pdf"`);
     doc.pipe(res);
 
-    doc.fontSize(20).fillColor('#0F766E').text('SupplySphere Finance — Payment Receipt');
+    doc.fontSize(20).fillColor('#0F766E').text(inv.status === 'paid' ? 'SupplySphere Finance — Simulated Payment Receipt' : 'SupplySphere Finance — Invoice Statement (Unpaid)');
     doc.moveDown(0.5);
     doc.fontSize(11).fillColor('#111827').text(`Invoice #: ${inv.invoice_number}`);
     doc.text(`Purchase Order #: ${inv.po_number}`);
