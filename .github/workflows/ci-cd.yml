@@ -48,9 +48,63 @@ jobs:
       - run: npm --prefix frontend run lint
       - run: npm --prefix frontend run build
 
+  browser-checks:
+    name: Seven-Role Playwright Browser Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      USE_PGLITE: "true"
+      REDIS_ENABLED: "false"
+      PGLITE_DATA_DIR: /tmp/supplysphere-ci-pg
+      NEXT_PUBLIC_API_URL: http://localhost:4000/api/v1
+      NEXT_PUBLIC_PYTHON_URL: http://localhost:8000
+      CORS_ORIGIN: http://localhost:3000
+      PLAYWRIGHT_BASE_URL: http://localhost:3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: npm --prefix backend ci
+      - run: npm --prefix frontend ci
+      - run: pip install -r python-services/requirements.txt
+      - run: npm --prefix frontend exec -- playwright install --with-deps chromium
+      - run: npm --prefix backend run build
+      - run: npm --prefix frontend run build
+      - name: Start isolated stack and run browser tests
+        shell: bash
+        run: |
+          npm --prefix backend start > /tmp/supplysphere-api.log 2>&1 &
+          python -m uvicorn app.main:app --app-dir python-services --host 127.0.0.1 --port 8000 > /tmp/supplysphere-python.log 2>&1 &
+          npm --prefix frontend start > /tmp/supplysphere-web.log 2>&1 &
+          trap 'jobs -pr | xargs -r kill || true' EXIT
+          for url in http://localhost:4000/ready http://localhost:8000/health http://localhost:3000/login; do
+            for attempt in $(seq 1 60); do
+              if curl -fsS "$url" >/dev/null; then break; fi
+              sleep 2
+            done
+            curl -fsS "$url" >/dev/null
+          done
+          cd frontend
+          npx playwright test --workers=1 --reporter=list,html
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: supplysphere-browser-test-evidence
+          path: |
+            frontend/playwright-report
+            frontend/test-results
+            /tmp/supplysphere-api.log
+            /tmp/supplysphere-python.log
+            /tmp/supplysphere-web.log
+          if-no-files-found: warn
+
   docker-build:
     name: Docker Stack Validation
-    needs: [backend-checks, python-checks, frontend-checks]
+    needs: [backend-checks, python-checks, frontend-checks, browser-checks]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -63,7 +117,7 @@ jobs:
     environment: staging
     runs-on: ubuntu-latest
     steps:
-      - run: echo "Deploying SupplySphere to staging environment via SSH/Compose..."
+      - run: echo "Staging deployment is managed separately; this job does not deploy infrastructure."
 
   release-production:
     name: Approval-Gated Production Release
@@ -72,4 +126,4 @@ jobs:
     environment: production
     runs-on: ubuntu-latest
     steps:
-      - run: echo "Production release approved and deployed with zero-downtime migration check."
+      - run: echo "Production deployment is managed by Vercel; this job does not certify migration or release completion."
