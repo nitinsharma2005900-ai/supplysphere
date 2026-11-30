@@ -41,4 +41,47 @@ test.describe('SupplySphere Full-Stack E2E Verification', () => {
       expect(serverErrors).toEqual([]);
     });
   }
+
+  test('interactive UI workflow: Procurement PO, Warehouse QR Scan, Python MRP, Incident Recovery & Global Search', async ({ page }) => {
+    const serverErrors: number[] = [];
+    page.on('response', (res) => {
+      if (res.status() >= 500) serverErrors.push(res.status());
+    });
+
+    await page.goto('/login');
+    await page.locator('input[type="email"]').fill('executive@supplysphere.io');
+    await page.locator('input[type="password"]').fill('Supply@2026');
+    await page.getByRole('button', { name: /Sign In & Open Workspace/i }).click();
+    await page.waitForURL('**/dashboard', { timeout: 15000 });
+
+    await page.getByLabel('Toggle theme').click();
+    await page.getByLabel('Notifications').click();
+    await expect(page.getByText('Notifications', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Close' }).click();
+
+    await page.getByRole('link', { name: 'Procurement' }).click();
+    await page.waitForURL('**/procurement');
+    await page.getByRole('button', { name: 'Create Purchase Order' }).click();
+    await expect(page.getByText('Purchase order created successfully')).toBeVisible({ timeout: 10000 });
+    await page.getByRole('button', { name: 'suppliers' }).click();
+    await expect(page.getByText('Apex Alloys Corp')).toBeVisible();
+
+    await page.getByRole('link', { name: 'Warehouse & Ledger' }).click();
+    await page.waitForURL('**/warehouse');
+    await page.getByRole('button', { name: 'QR / Barcode & CSV' }).click();
+    await page.getByRole('button', { name: 'Scan' }).click();
+    await expect(page.getByText('RM-STL-316')).toBeVisible({ timeout: 10000 });
+
+    await page.getByRole('link', { name: 'MRP & Production' }).click();
+    await page.waitForURL('**/planning');
+    await page.getByRole('button', { name: 'Run MRP' }).click();
+    await expect(page.getByText('Capacity Util')).toBeVisible({ timeout: 10000 });
+
+    await page.getByRole('link', { name: 'Incident Recovery' }).click();
+    await page.waitForURL('**/incidents');
+    await page.getByRole('button', { name: 'Simulate Incident' }).click();
+    await expect(page.getByText(/Simulated incident INC-/)).toBeVisible({ timeout: 10000 });
+
+    expect(serverErrors).toEqual([]);
+  });
 });

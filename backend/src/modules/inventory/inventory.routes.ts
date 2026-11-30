@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { query, withTransaction } from '../../db/index.js';
 import { assertWarehousePermission, authenticate, authorizeRoles } from '../../middleware/auth.js';
-import { ConflictError, NotFoundError, sendSuccess, ValidationError } from '../../utils/errors.js';
+import { ConflictError, NotFoundError, sendSuccess } from '../../utils/errors.js';
 import { applyStockMovement, convertQuantity } from './inventory.service.js';
 import { createNotification, recordAudit } from '../audit/audit.service.js';
 

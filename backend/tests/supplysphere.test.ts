@@ -224,7 +224,7 @@ describe('SupplySphere API & Domain Integrity (Assessments 02, 03, 04, 07, 08, 1
     const sig =
       'sha256=' +
       crypto
-        .createHmac('sha256', 'dev-supplysphere-webhook-hmac-secret')
+        .createHmac('sha256', process.env.WEBHOOK_HMAC_SECRET || 'dev-supplysphere-webhook-hmac-secret')
         .update(JSON.stringify(body))
         .digest('hex');
 
